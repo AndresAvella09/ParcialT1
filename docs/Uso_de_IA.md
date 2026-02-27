@@ -1,0 +1,3 @@
+## Declaración de uso de Inteligencia artificial.
+
+Para el examen se utilizó ChatGPT con el fin de completar código para el pipeline, en cuanto a la llamada de algunas acciones automatizadas de las librerías correspondientes. A su vez, se utilizó para dar una idea inicial de los casos de uso, o simulaciones, pidiendole explícitamente estructura básica e información sintética que tuviera sentido para los ejemplos, el resto de implementación de teoría, cargos específicos y procesos definidos fue hecho a mano.

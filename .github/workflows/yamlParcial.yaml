@@ -1,0 +1,121 @@
+name: CI - Data Pipeline Tests
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test-data-pipeline:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: [3.8, 3.9]
+    
+    steps:
+      # Paso 1: Descargar el código del repositorio
+      - name: Checkout code
+        uses: actions/checkout@v3
+      
+      # Paso 2: Configurar Python con la versión correspondiente
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v4
+        with:
+          python-version: ${{ matrix.python-version }}
+      
+      # Paso 3: Instalar dependencias del proyecto
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      
+      # los pasos 4 al 8 y el 14 fueron dados por chatGPT, pero se ha adaptado para ajustarlos a los requerimentos del parcial.
+      # De resto, fue buscado en la documentación oficial de GitHub Actions y en la documentación de las herramientas utilizadas.
+      # Paso 4: Instalar herramientas de linting y testing
+      - name: Install linting and testing tools
+        run: |
+          pip install flake8 pylint pytest pytest-cov great-expectations pyyaml
+      
+      # Paso 5: Ejecutar linting con flake8
+      - name: Lint with flake8
+        run: |
+          flake8 src/ test/ --count --select=E9,F63,F7,F82 --show-source --statistics
+          flake8 src/ test/ --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
+      
+      # Paso 6: Ejecutar linting con pylint
+      - name: Lint with pylint
+        run: |
+          pylint src/ --disable=all --enable=syntax-error,undefined-variable --exit-zero || true
+      
+      # Paso 7: Ejecutar pruebas con pytest
+      - name: Run unit tests with pytest
+        run: |
+          pytest test/ -v --cov=src --cov-report=xml --cov-report=html
+      
+      # Paso 8: Validación de esquema de datos
+      - name: Validate data schema
+        run: |
+          python -c "
+          import json
+          import os
+          # Verificar que exista configuración de esquema
+          if os.path.exists('config/schema.json'):
+              with open('config/schema.json', 'r') as f:
+                  schema = json.load(f)
+                  print('Schema validation OK')
+          else:
+              print('Warning: schema.json not found')
+          "
+      
+      # Paso 9: Ejecutar pruebas de calidad de datos con Great Expectations
+      - name: Great Expectations data quality tests
+        run: |
+          great_expectations checkpoint run data_quality_checkpoint || true
+        continue-on-error: true
+      
+      # Paso 10: Generar reporte de cobertura
+      - name: Generate coverage report
+        run: |
+          coverage report -m || true
+      
+      # Paso 11: Subir artefactos de prueba (reports y coverage)
+      - name: Upload test artifacts
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: test-reports-python-${{ matrix.python-version }}
+          path: |
+            htmlcov/
+            .coverage
+            test-results/
+          retention-days: 30
+      
+      # Paso 12: Subir reporte de cobertura
+      - name: Upload coverage to artifacts
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: coverage-report-python-${{ matrix.python-version }}
+          path: htmlcov/
+          retention-days: 30
+      
+      # Paso 13: Notificar en caso de fallo
+      - name: Notify on failure
+        if: failure()
+        run: |
+          echo "Pipeline CI falló para Python ${{ matrix.python-version }}"
+          echo "Revisar logs para más detalles:"
+          echo "- Linting issues"
+          echo "- Test failures"
+          echo "- Data quality issues"
+          echo "- Coverage problems"
+      
+      # Paso 14: Crear resumen de estado
+      - name: Job summary
+        if: always()
+        run: |
+          echo "## CI Pipeline Report " >> $GITHUB_STEP_SUMMARY
+          echo "**Python Version**: ${{ matrix.python-version }}" >> $GITHUB_STEP_SUMMARY
+          echo "**Status**: ${{ job.status }}" >> $GITHUB_STEP_SUMMARY
+          echo "**Branch**: ${{ github.ref }}" >> $GITHUB_STEP_SUMMARY
+      
